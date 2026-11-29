@@ -92,7 +92,6 @@ class ArrangementsSplit(Split):
         
         # iterate over boards
         for board in unq_boards:
-            # make mask
             mask = board_ids == board
             
             # demean

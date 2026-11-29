@@ -271,7 +271,84 @@ def loss_geometrical(X: torch.Tensor, y: torch.Tensor, inputs: Dict[str, torch.T
     # normalise
     loss = loss / max(count, 1)
     
-    return loss   
+    return loss
+
+def _mse_pair_distances(x, left, right):
+    """Euclidean distances for selected pairs within each group."""
+    return torch.linalg.vector_norm(x[:, left] - x[:, right], dim = -1)
+
+def loss_geometrical_mse_batched(inputs, outputs, cfg):
+    """Equivalent to loss_geometrical but optimised to avoid complicated 
+    autograd graphs in torch backend. Speed-up gained is immense.
+    """
+    
+    subjects = inputs["subjects"]
+    boards = inputs["boards"]
+    device = subjects.device
+
+    # Each row belongs to one (participant, board) group.
+    group_keys, group_id, sizes = torch.unique(
+        torch.stack((subjects, boards), dim = 1),
+        dim = 0,
+        return_inverse = True,
+        return_counts = True,
+    )
+
+    # Sorting gives us the original batch-row indices for each group.
+    row_order = group_id.argsort(stable = True)
+    starts = sizes.cumsum(0) - sizes
+    eligible = sizes >= 3
+    bucket_sizes = sizes[eligible].unique().tolist()
+
+    if not bucket_sizes:
+        # Match the original function's empty-batch behaviour.
+        return 0.0
+
+    # Include every participant present in the minibatch in the denominator,
+    # including participants who have no eligible boards.
+    subject_ids, group_subject = torch.unique(
+        group_keys[:, 0], return_inverse = True
+    )
+    boards_per_subject = torch.bincount(
+        group_subject[eligible], minlength=subject_ids.numel()
+    )
+
+    # The original gram function unit-normalises embeddings and predictions.
+    # Behavioural positions retain their observed Euclidean scale.
+    z = F.normalize(outputs["final"], dim = -1)
+    x = F.normalize(inputs["embeddings"], dim = -1)
+    y = inputs["positions"]
+
+    use_ceiling = cfg.model.training.loss.geometrical.ceiling
+    total = z.new_zeros(())
+
+    for size in bucket_sizes:
+        groups = torch.where(sizes == size)[0]
+        offsets = torch.arange(size, device = device)
+        rows = row_order[starts[groups, None] + offsets]  # [groups, words]
+
+        left, right = torch.triu_indices(size, size, offset = 1, device = device)
+        pred = _mse_pair_distances(z[rows], left, right)
+        beh = _mse_pair_distances(y[rows], left, right)
+        emb = _mse_pair_distances(x[rows], left, right)
+
+        # One MSE per board for each target. Both use the same predicted RDM.
+        loss_beh = (pred - beh).square().mean(dim = -1)
+        loss_emb = (pred - emb).square().mean(dim = -1)
+
+        if use_ceiling:
+            beta = inputs["ß"][group_keys[groups, 0]]
+            board_loss = beta * loss_beh + (1 - beta) * loss_emb
+        else:
+            board_loss = loss_beh + loss_emb
+
+        # A participant's boards may span several size buckets. Divide by
+        # their total eligible board count across the entire minibatch.
+        total = total + (
+            board_loss / boards_per_subject[group_subject[groups]]
+        ).sum()
+
+    return total / subject_ids.numel()
     
 def loss(inputs: Dict[str, torch.Tensor], outputs: Dict[str, torch.Tensor], cfg: DictConfig) -> torch.Tensor:
     """Compute the loss for our embedding model.
@@ -295,11 +372,30 @@ def loss(inputs: Dict[str, torch.Tensor], outputs: Dict[str, torch.Tensor], cfg:
     loss = 0.0
     
     # compute geometrical loss
+    """
     ß0, ß1 = (None, None) if not cfg.model.training.loss.geometrical.ceiling else (inputs['ß'], 1 - inputs['ß'])
     loss += cfg.model.training.loss.geometrical.lam * (
         loss_geometrical(outputs['final'], inputs['positions'], inputs, cfg, norm_y = False, ß = ß0) + 
         loss_geometrical(outputs['final'], inputs['embeddings'], inputs, cfg, ß = ß1)
     )
+    """
+    
+    geom = cfg.model.training.loss.geometrical
+
+    if cfg.metrics.gram == "euclidean" and geom.type == "mse":
+        loss = geom.lam * loss_geometrical_mse_batched(inputs, outputs, cfg)
+    else:
+        beta = inputs["ß"] if geom.ceiling else None
+        loss = geom.lam * (
+            loss_geometrical(
+                outputs["final"], inputs["positions"], inputs, cfg,
+                norm_y=False, ß = beta,
+            )
+            + loss_geometrical(
+                outputs["final"], inputs["embeddings"], inputs, cfg,
+                ß = None if beta is None else 1 - beta,
+            )
+        )
     
     # if available, compute L2 delta loss
     if 'delta' in outputs:

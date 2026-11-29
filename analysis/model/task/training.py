@@ -10,7 +10,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from mvpy.math import spearmanr
+from mvpy.math import rank, pearsonr, spearmanr
 from tqdm import tqdm
 
 from ..dataset import Dataset, ArrangementsSplit
@@ -266,26 +266,21 @@ def arrangement_eval_single(delta: nn.Module, split: ArrangementsSplit, name: st
     # get descriptives
     n_subjects = split.test.subject_nos.max() + 1
     n_boards = torch.unique(split.test.board_nos[split.test.subject_nos == split.test.subject_nos[0]]).shape[0]
-
-    # setup correlations
-    rho_beh_ind = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device)
-    rho_beh_emb = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device)
-    rho_ind_emb = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device)
+    n_words = max(
+        split.train.word_nos.max().item(),
+        split.valid.word_nos.max().item(),
+        split.test.word_nos.max().item()
+    ) + 1
     
-    # setup unseen pair correlations
-    pns_rho_beh_ind = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device) * torch.nan
-    pns_rho_beh_emb = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device) * torch.nan
-    pns_rho_ind_emb = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device) * torch.nan
-    pns_count = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device)
+    # set evaluation mode
+    delta.eval()
     
-    # setup unseen word correlations
-    uns_rho_beh_ind = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device) * torch.nan
-    uns_rho_beh_emb = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device) * torch.nan
-    uns_rho_ind_emb = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device) * torch.nan
-    uns_count = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device)
-    
-    # find pairs in training set
+    # setup pairing function
+    # here, we use a hash function because it makes
+    # comparisons easier for novel pair detection
     pairing = lambda x, y: 0.5 * (min(x, y) + max(x, y)) * (min(x, y) + max(x, y) + 1) + max(x, y)
+    
+    # compute trainiing pairs
     pairs_train = torch.tensor([
         [
             [
@@ -304,19 +299,45 @@ def arrangement_eval_single(delta: nn.Module, split: ArrangementsSplit, name: st
             split.train.subject_nos == split.train.subject_nos[0]
         ])
     ], dtype = torch.long, device = cfg.device).view(-1)
+    
+    if cfg.model.training.patience.enable:
+        # extend training pairs by validation pairs
+        pairs_valid = torch.tensor([
+            [
+                [
+                    pairing(no_i.item(), no_j.item())
+                    for no_j in split.valid.word_nos[
+                        (split.valid.subject_nos == split.valid.subject_nos[0]) & 
+                        (split.valid.board_nos == board_no)
+                    ]
+                ]
+                for no_i in split.valid.word_nos[
+                    (split.valid.subject_nos == split.valid.subject_nos[0]) & 
+                    (split.valid.board_nos == board_no)
+                ]
+            ]
+            for board_no in torch.unique(split.valid.board_nos[
+                split.valid.subject_nos == split.valid.subject_nos[0]
+            ])
+        ], dtype = torch.long, device = cfg.device).view(-1)
+        
+        pairs_train = torch.cat([pairs_train, pairs_valid])
+    
     pairs_train = torch.unique(pairs_train)
     
-    # setup eval mode
-    delta.eval()
+    # setup data containers
+    keys = ['', 'pns_', 'uns_']
+    observed = {key: torch.zeros((n_subjects, n_boards, 20, 20), device = cfg.device) for key in keys}
+    predicted = {key: torch.zeros_like(observed['']) for key in keys}
+    expected = {key: torch.zeros_like(observed['']) for key in keys}
     
-    n_words = max(
-        split.train.word_nos.max().item(),
-        split.valid.word_nos.max().item(),
-        split.test.word_nos.max().item()
-    ) + 1
+    mask_words = torch.ones((n_boards, 20, 20), dtype = torch.bool, device = cfg.device)
+    mask_pairs = torch.ones_like(mask_words)
     
+    tx, ty = torch.triu_indices(20, 20, offset = 1, device = cfg.device)
+    
+    # compute forward pass once per subject
     with torch.no_grad():
-        # iterate over subjects
         for i, subject_i in enumerate(torch.unique(split.test.subject_nos)):
             # mask subject data
             mask_i = (split.test.subject_nos == subject_i)
@@ -340,91 +361,118 @@ def arrangement_eval_single(delta: nn.Module, split: ArrangementsSplit, name: st
                 # mask board data
                 mask_j = mask_i & (split.test.board_nos == board_j)
                 
+                # make order
+                word_order = split.test.word_nos[mask_j].argsort()
+                
                 # grab data
                 embeddings = split.test.embeddings[name][mask_j]
                 contexts = split.test.contexts[name][mask_j]
                 positions = split.test.positions[mask_j]
                 
-                # find words that are unique in test set
-                words_test = torch.unique(split.test.word_nos[mask_j])
-                words_valid = torch.unique(split.valid.word_nos)
-                words_train = torch.unique(split.train.word_nos)
-                if cfg.model.training.patience.enable == False:
-                    b_unseen = torch.isin(words_test, words_train) == False
-                else:
-                    b_unseen = (torch.isin(words_test, words_train) | torch.isin(words_test, words_valid)) == False
-                words_unseen = words_test[b_unseen]
+                # make subject
+                subjects = torch.full((embeddings.shape[0],), subject_i, dtype = torch.long, device = cfg.device)
                 
-                # make order
-                word_order = split.test.word_nos[mask_j].argsort()
+                # forward pass
+                outputs = delta(embeddings, subjects, contexts)
                 
-                # make pair structure
-                pairs = torch.tensor([
-                    [
-                        pairing(word_i.item(), word_j.item())
-                        for word_j in 
+                # make gram matrices
+                kwargs = {} if cfg.metrics.gram != 'euclidean' else {'norm': False}
+                observed[''][i,j,tx,ty] = rank(gram_fn(positions.clone()[word_order,:], **kwargs)[tx,ty])
+                predicted[''][i,j,tx,ty] = rank(gram_fn(outputs['final'].detach().clone()[word_order,:])[tx,ty])
+                expected[''][i,j,tx,ty] = rank(gram_fn(embeddings.clone()[word_order,:])[tx,ty])
+                
+                # create pair and work masks
+                if i == 0:
+                    # find words that are unique in test set
+                    words_test = torch.unique(split.test.word_nos[mask_j])
+                    words_valid = torch.unique(split.valid.word_nos)
+                    words_train = torch.unique(split.train.word_nos)
+                    if cfg.model.training.patience.enable == False:
+                        b_unseen = torch.isin(words_test, words_train) == False
+                    else:
+                        b_unseen = (torch.isin(words_test, words_train) | torch.isin(words_test, words_valid)) == False
+                    
+                    mask_words[j,~b_unseen,:] = False
+                    mask_words[j,:,~b_unseen] = False
+                    
+                    # make pair structure
+                    pairs = torch.tensor([
+                        [
+                            pairing(word_i.item(), word_j.item())
+                            for word_j in 
+                            split.test.word_nos[mask_j][word_order]
+                        ]
+                        for word_i in 
                         split.test.word_nos[mask_j][word_order]
-                    ]
-                    for word_i in 
-                    split.test.word_nos[mask_j][word_order]
-                ], dtype = torch.long, device = cfg.device)
-                
-                # check novel pairs
-                is_novel_pair = torch.isin(pairs, pairs_train) == False
-                
-                # iterate over subjects
-                for k, subject_k in enumerate(torch.unique(split.test.subject_nos)):
-                    # make subject
-                    subjects = torch.full((embeddings.shape[0],), subject_k, dtype = torch.long, device = cfg.device)
-                    
-                    # forward pass
-                    outputs = delta(embeddings, subjects, contexts)
-                    
-                    # make gram matrices
-                    kwargs = {} if cfg.metrics.gram != 'euclidean' else {'norm': False}
-                    observed_ijk = gram_fn(positions.clone()[word_order,:], **kwargs)
-                    predicted_ijk = gram_fn(outputs['final'].detach().clone()[word_order,:])
-                    hypothetical_ijk = gram_fn(embeddings.clone()[word_order,:])
-                    
-                    # compute correlations
-                    tx, ty = torch.triu_indices(observed_ijk.shape[0], observed_ijk.shape[1], offset = 1, device = cfg.device)
-                    rho_beh_ind[i,k,j] = spearmanr(observed_ijk[tx,ty], predicted_ijk[tx,ty])
-                    rho_beh_emb[i,k,j] = spearmanr(observed_ijk[tx,ty], hypothetical_ijk[tx,ty])
-                    rho_ind_emb[i,k,j] = spearmanr(predicted_ijk[tx,ty], hypothetical_ijk[tx,ty])
-                    
-                    # if possible, select only novel pairs
-                    if is_novel_pair[tx,ty].sum() >= 3:
-                        # make subselection
-                        mask_k = is_novel_pair[tx,ty]
-                        
-                        # compute correlations
-                        pns_rho_beh_ind[i,k,j] = spearmanr(observed_ijk[tx,ty][mask_k], predicted_ijk[tx,ty][mask_k])
-                        pns_rho_beh_emb[i,k,j] = spearmanr(observed_ijk[tx,ty][mask_k], hypothetical_ijk[tx,ty][mask_k])
-                        pns_rho_ind_emb[i,k,j] = spearmanr(predicted_ijk[tx,ty][mask_k], hypothetical_ijk[tx,ty][mask_k])
+                    ], dtype = torch.long, device = cfg.device)
 
-                        # add counts
-                        pns_count[i,k,j] = mask_k.sum()
+                    # check novel pairs
+                    mask_pairs[j] = torch.isin(pairs, pairs_train) == False
+                
+                # apply masks
+                n_count = mask_pairs[j,tx,ty].sum()
+                if n_count >= 3:
+                    ttx = tx[mask_pairs[j,tx,ty]]
+                    tty = ty[mask_pairs[j,tx,ty]]
+                    observed['pns_'][i,j,ttx,tty] = rank(observed[''][i,j,ttx,tty])
+                    predicted['pns_'][i,j,ttx,tty] = rank(predicted[''][i,j,ttx,tty])
+                    expected['pns_'][i,j,ttx,tty] = rank(expected[''][i,j,ttx,tty])
+                
+                n_count = torch.sqrt(mask_words[j,:,:].sum()).item()
+                if n_count >= 3:
+                    ttx = tx[mask_words[j,tx,ty]]
+                    tty = ty[mask_words[j,tx,ty]]
+                    observed['uns_'][i,j,ttx,tty] = rank(observed[''][i,j,ttx,tty])
+                    predicted['uns_'][i,j,ttx,tty] = rank(predicted[''][i,j,ttx,tty])
+                    expected['uns_'][i,j,ttx,tty] = rank(expected[''][i,j,ttx,tty])
+
+    # setup correlations
+    rho_beh_ind = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device)
+    rho_beh_emb = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device)
+    rho_ind_emb = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device)
+    
+    # setup unseen pair correlations
+    pns_rho_beh_ind = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device) * torch.nan
+    pns_rho_beh_emb = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device) * torch.nan
+    pns_rho_ind_emb = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device) * torch.nan
+    pns_count = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device)
+    
+    # setup unseen word correlations
+    uns_rho_beh_ind = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device) * torch.nan
+    uns_rho_beh_emb = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device) * torch.nan
+    uns_rho_ind_emb = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device) * torch.nan
+    uns_count = torch.zeros((n_subjects, n_subjects, n_boards), dtype = torch.float, device = cfg.device)
+    
+    # compute similarities
+    with torch.no_grad():
+        for i, subject_i in enumerate(torch.unique(split.test.subject_nos)):
+            for j, board_j in enumerate(boards_i):
+                for k, subject_k in enumerate(torch.unique(split.test.subject_nos)):
+                    # novel boards
+                    rho_beh_ind[i,k,j] = pearsonr(observed[''][i,j,tx,ty], predicted[''][k,j,tx,ty])
+                    rho_beh_emb[i,k,j] = pearsonr(observed[''][i,j,tx,ty], expected[''][k,j,tx,ty])
+                    rho_ind_emb[i,k,j] = pearsonr(predicted[''][k,j,tx,ty], expected[''][i,j,tx,ty])
                     
-                    # if possible, select only unseen items
-                    if b_unseen.sum() >= 3:
-                        # make mask
-                        mask_k = torch.isin(split.test.word_nos[mask_j][word_order], words_unseen)
-                        
-                        # make gram matrices
-                        kwargs = {} if cfg.metrics.gram != 'euclidean' else {'norm': False}
-                        observed_ijk = gram_fn(positions.clone()[word_order,:][mask_k], **kwargs)
-                        predicted_ijk = gram_fn(outputs['final'].detach().clone()[word_order,:][mask_k])
-                        hypothetical_ijk = gram_fn(embeddings.clone()[word_order,:][mask_k])
-                        
-                        # compute correlations
-                        tx, ty = torch.triu_indices(observed_ijk.shape[0], observed_ijk.shape[1], offset = 1, device = cfg.device)
-                        uns_rho_beh_ind[i,k,j] = spearmanr(observed_ijk[tx,ty], predicted_ijk[tx,ty])
-                        uns_rho_beh_emb[i,k,j] = spearmanr(observed_ijk[tx,ty], hypothetical_ijk[tx,ty])
-                        uns_rho_ind_emb[i,k,j] = spearmanr(predicted_ijk[tx,ty], hypothetical_ijk[tx,ty])
-                        
-                        # add counts
-                        uns_count[i,k,j] = b_unseen.sum()
-        
+                    # novel pairs
+                    n_count = mask_pairs[j,tx,ty].sum()
+                    if n_count >= 3:
+                        ttx = tx[mask_pairs[j,tx,ty]]
+                        tty = ty[mask_pairs[j,tx,ty]]
+                        pns_rho_beh_ind[i,k,j] = pearsonr(observed['pns_'][i,j,ttx,tty], predicted['pns_'][k,j,ttx,tty])
+                        pns_rho_beh_emb[i,k,j] = pearsonr(observed['pns_'][i,j,ttx,tty], expected['pns_'][k,j,ttx,tty])
+                        pns_rho_ind_emb[i,k,j] = pearsonr(predicted['pns_'][k,j,ttx,tty], expected['pns_'][i,j,ttx,tty])
+                        pns_count[i,k,j] = n_count
+                    
+                    # novel words
+                    n_count = torch.sqrt(mask_words[j,:,:].sum()).item()
+                    if n_count >= 3:
+                        ttx = tx[mask_words[j,tx,ty]]
+                        tty = ty[mask_words[j,tx,ty]]
+                        uns_rho_beh_ind[i,k,j] = pearsonr(observed['uns_'][i,j,ttx,tty], predicted['uns_'][k,j,ttx,tty])
+                        uns_rho_beh_emb[i,k,j] = pearsonr(observed['uns_'][i,j,ttx,tty], expected['uns_'][k,j,ttx,tty])
+                        uns_rho_ind_emb[i,k,j] = pearsonr(predicted['uns_'][k,j,ttx,tty], expected['uns_'][i,j,ttx,tty])
+                        uns_count[i,k,j] = n_count
+
         # prepare outputs
         outputs = {
             'boards_test': ids_i,
