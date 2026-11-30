@@ -85,7 +85,7 @@ Run the cells in order. The notebook writes PNG, PDF and SVG versions as well as
 To reproduce our analyses and figures from scratch, run the following grids from inside ``analysis/``:
 
 <details>
-<summary>Fig. 1, SFig. 1-2</summary>
+<summary><strong>Fig. 1, SFig. 1-2</strong></summary>
 
 ```bash
 python main.py data=exp1 run=0 device=cuda:0 \
@@ -100,7 +100,7 @@ To generate the corresponding figures, run ``fig1.ipynb``, ``suppfig1.ipynb``, a
 </details>
 
 <details>   
-<summary>Fig. 2, SFig. 3-4</summary>
+<summary><strong>Fig. 2, SFig. 3-4</strong></summary>
 
 ```bash
 python main.py data=exp1 run=1 device=cuda:0 \
@@ -135,7 +135,7 @@ To generate the corresponding figures, run ``fig2.ipynb``, ``suppfig3.ipynb``, a
 </details>
 
 <details>
-<summary>Fig. 3, SFig. 5</summary>
+<summary><strong>Fig. 3, SFig. 5</strong></summary>
 
 ```bash
 python main.py data=exp2 run=0 device=cuda:0 \
@@ -155,7 +155,7 @@ To generate the corresponding figures, run ``fig3.ipynb``, and ``suppfig5.ipynb`
 </details>
 
 <details>
-<summary>Fig. 4</summary>
+<summary><strong>Fig. 4</strong></summary>
 
 ```bash
 python main.py data=exp2 run=5 device=cuda:0 \
@@ -169,9 +169,9 @@ To generate the corresponding figures, run ``fig4.ipynb``.
 </details>
 
 <details>
-<summary>Fig. 5-6, SFig. 6-7</summary>
+<summary><strong>Fig. 5-6, SFig. 6-7</strong></summary>
 
-**❗️Warning:**  When distributing these analyses across devices, please run training and comparison of both model families (``m1`` and ``m2``, corresponding to linear and non-linear, respectively) on the same device. This is because, to make models identifiable, we apply SVD here. However, SVD solutions are trivial in sign, depending on exact implementation on the device. Therefore, different devices may produce different SVD solutions such that resulting personalised spaces may not be lived in comparable spaces.
+**❗️Warning:**  When distributing these analyses across devices, please run training and comparison of both model families (``m1`` and ``m2``, corresponding to linear and non-linear, respectively) on the same device. This is because, to make models identifiable, we apply SVD here. However, SVD solutions are trivial in sign, depending on exact implementation on the device. Therefore, different devices may produce different SVD solutions such that resulting personalised embeddings may not be lived in comparable spaces.
 
 ```bash
 python main.py data=exp2 run=1 device=cuda:0 \
