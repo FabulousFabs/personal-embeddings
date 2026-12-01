@@ -154,8 +154,8 @@ class SelfAttention(nn.Module):
             n_hidden = self.cfg.model.attention.hidden
         )
         
-        self.K = nn.Linear(n_dim, self.cfg.model.attention.hidden)
-        self.V = nn.Linear(n_dim, self.cfg.model.attention.hidden)
+        self.K = nn.Linear(n_dim, self.cfg.model.attention.hidden, bias = self.cfg.model.attention.bias)
+        self.V = nn.Linear(n_dim, self.cfg.model.attention.hidden, bias = self.cfg.model.attention.bias)
         self.dropout = nn.Dropout(self.cfg.model.attention.dropout)
         
         # setup feature gate

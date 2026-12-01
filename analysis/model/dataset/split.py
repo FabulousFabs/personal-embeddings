@@ -71,15 +71,17 @@ class ArrangementsSplit(Split):
         Identifiers of test data.
     """
     
-    def _boards_demean(self, positions: torch.Tensor, board_ids: torch.Tensor) -> torch.Tensor:
+    def _boards_demean(self, positions: torch.Tensor, board_nos: torch.Tensor, subject_nos: torch.Tensor) -> torch.Tensor:
         """Apply demeaning to embedding or behavioural data.
         
         Parameters
         ----------
         positions : torch.Tensor
             Behavioural or embedding coordinates.
-        board_ids : torch.Tensor
+        board_nos : torch.Tensor
             Tags for each board.
+        subject_nos : torch.Tensor
+            Tags for each subject.
         
         Returns
         -------
@@ -88,26 +90,34 @@ class ArrangementsSplit(Split):
         """
         
         # find unique boards
-        unq_boards = torch.unique(board_ids)
+        unq_boards = torch.unique(board_nos)
+        unq_subjects = torch.unique(subject_nos)
         
         # iterate over boards
-        for board in unq_boards:
-            mask = board_ids == board
+        for subject in unq_subjects:
+            for board in unq_boards:
+                # make mask
+                mask = (board_nos == board) & (subject_nos == subject)
+                
+                if mask.sum() < 1:
+                    continue            
+                
+                # demean
+                positions[mask] = positions[mask] - positions[mask].mean(dim = 0, keepdim = True)
             
-            # demean
-            positions[mask] = positions[mask] - positions[mask].mean(dim = 0, keepdim = True)
-        
         return positions
 
-    def _boards_scale(self, positions: torch.Tensor, board_ids: torch.Tensor) -> torch.Tensor:
+    def _boards_scale(self, positions: torch.Tensor, board_nos: torch.Tensor, subject_nos: torch.Tensor) -> torch.Tensor:
         """Apply scaling to embedding or behavioural data.
         
         Parameters
         ----------
         positions : torch.Tensor
             Behavioural or embedding coordinates.
-        board_ids : torch.Tensor
+        board_nos : torch.Tensor
             Tags for each board.
+        subject_nos : torch.Tensor
+                    Tags for each subject.
         
         Returns
         -------
@@ -116,19 +126,24 @@ class ArrangementsSplit(Split):
         """
         
         # find unique boards
-        unq_boards = torch.unique(board_ids)
+        unq_boards = torch.unique(board_nos)
+        unq_subjects = torch.unique(subject_nos)
         
         # iteratore over boards
-        for board in unq_boards:
-            # make mask
-            mask = board_ids == board
+        for subject in unq_subjects:
+            for board in unq_boards:
+                # make mask
+                mask = (board_nos == board) & (subject_nos == subject)
+                
+                if mask.sum() < 1:
+                    continue
+                
+                # compute radius
+                r = torch.linalg.vector_norm(positions[mask], dim = -1).max()
+                
+                # scale
+                positions[mask] = positions[mask] / r
             
-            # compute radius
-            r = torch.linalg.vector_norm(positions[mask], dim = -1).max()
-            
-            # scale
-            positions[mask] = positions[mask] / r
-        
         return positions
     
     def _embeddings_normalise(self, embeddings: torch.Tensor) -> torch.Tensor:
@@ -158,15 +173,15 @@ class ArrangementsSplit(Split):
         
         # check board demeaning
         if self.train.cfg.data.preprocess.boards.demean:
-            self.train.positions = self._boards_demean(self.train.positions, self.train.board_nos)
-            self.valid.positions = self._boards_demean(self.valid.positions, self.valid.board_nos)
-            self.test.positions = self._boards_demean(self.test.positions, self.test.board_nos)
+            self.train.positions = self._boards_demean(self.train.positions, self.train.board_nos, self.train.subject_nos)
+            self.valid.positions = self._boards_demean(self.valid.positions, self.valid.board_nos, self.valid.subject_nos)
+            self.test.positions = self._boards_demean(self.test.positions, self.test.board_nos, self.test.subject_nos)
         
         # check board scaling
         if self.train.cfg.data.preprocess.boards.scale:
-            self.train.positions = self._boards_scale(self.train.positions, self.train.board_nos)
-            self.valid.positions = self._boards_scale(self.valid.positions, self.valid.board_nos)
-            self.test.positions = self._boards_scale(self.test.positions, self.test.board_nos)
+            self.train.positions = self._boards_scale(self.train.positions, self.train.board_nos, self.train.subject_nos)
+            self.valid.positions = self._boards_scale(self.valid.positions, self.valid.board_nos, self.valid.subject_nos)
+            self.test.positions = self._boards_scale(self.test.positions, self.test.board_nos, self.test.subject_nos)
         
         # check embedding SVD
         if self.train.cfg.data.preprocess.embeddings.svd:

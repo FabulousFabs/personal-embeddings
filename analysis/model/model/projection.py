@@ -53,7 +53,7 @@ class Encoder(nn.Module):
             # add layer
             layers += [
                 nn.Dropout(self.cfg.model.encoder.dropout),
-                nn.Linear(ins, outs)
+                nn.Linear(ins, outs, bias = self.cfg.model.encoder.bias)
             ]
             
             # check activation
@@ -115,15 +115,15 @@ class Decoder(nn.Module):
         self.n_dim = n_dim
         
         # setup layers
-        inputs = [*self.cfg.model.decoder.layers, self.cfg.model.decoder.layers[-1]]
-        outputs = [*self.cfg.model.decoder.layers[1:], n_dim]
+        inputs = list(self.cfg.model.decoder.layers)
+        outputs = [*inputs[1:], n_dim]
         layers = []
         
         for i, (ins, outs) in enumerate(zip(inputs, outputs)):
             # add layer
             layers += [
                 nn.Dropout(self.cfg.model.decoder.dropout),
-                nn.Linear(ins, outs)
+                nn.Linear(ins, outs, bias = self.cfg.model.decoder.bias)
             ]
             
             # check activation

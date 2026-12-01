@@ -151,7 +151,7 @@ class Delta(nn.Module):
                     context_vec = layer(context_vec, subject_vec)
         
         # if required, reshape contexts
-        if self.cfg.model.attention.latent:
+        if self.cfg.model.encoder.enable and self.cfg.model.attention.enable and self.cfg.model.attention.latent:
             current_context = context_vec.reshape(shape)
         
         # if required, decode outputs

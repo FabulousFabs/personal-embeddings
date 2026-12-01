@@ -1,6 +1,7 @@
 # model defaults
 name: delta         # which model to use
 activation: "tanh"  # as per our pilots, this outperforms other activation functions
+bias: true          # should biases be enabled in the model?
 per_subject: true   # should models be individual?
 rank: 5             # rank of our LoRAs
 
@@ -10,6 +11,7 @@ encoder:
   layers: [150, 50, 25]
   activation: ${model.activation}
   dropout: 0.2
+  bias: ${model.bias}
 
 # latent setup 
 latent:
@@ -19,6 +21,7 @@ latent:
       type: "lora"
       linear:
         dropout: 0.2
+        bias: ${model.bias}
         activation: ${model.activation}
       lora:
         per_subject: ${model.per_subject}
@@ -32,6 +35,7 @@ decoder:
   layers: [25, 50, 150]
   activation: ${model.activation}
   dropout: 0.2
+  bias: ${model.bias}
 
 # attention setup
 attention:
@@ -40,11 +44,13 @@ attention:
   type: "self"
   hidden: 10
   dropout: 0.2
+  bias: ${model.bias}
   deactivate: 0.2
   Q:
     type: "lora"
     linear:
       dropout: 0.0
+      bias: ${model.bias}
       activation: "identity"
     lora:
       per_subject: ${model.per_subject}
@@ -55,6 +61,7 @@ attention:
     type: "lora"
     linear:
       dropout: 0.2
+      bias: ${model.bias}
       activation: ${model.activation}
     lora:
       per_subject: ${model.per_subject}

@@ -300,7 +300,7 @@ def arrangement_space(task: DictConfig, data: Dataset, cfg: DictConfig, logger: 
         # make data
         X = S[None,:,:].expand(R1[name].shape[0], -1, -1)
         y = (R2[name] - R1[name])
-
+                
         # prepare pipeline
         pipeline = make_pipeline(
             Scaler().to_torch(),

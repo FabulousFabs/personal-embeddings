@@ -10,6 +10,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from .delta import Delta
+
 from typing import Dict
 
 class Linear(nn.Module):
@@ -50,38 +52,11 @@ class Linear(nn.Module):
         self.cfg = cfg
         self.n_dim = n_dim
         
-        # shared linear deformation
-        if self.cfg.model.shared:
-            self.shared = nn.Parameter(
-                torch.zeros(
-                    n_dim,
-                    n_dim
-                )
-            )
-            
-            if self.cfg.model.bias:
-                self.shared_b = nn.Parameter(
-                    torch.zeros(
-                        n_dim,
-                    )
-                )
-
-        # participant-specific linear deformation
-        self.individual = nn.Parameter(
-            torch.zeros(
-                n_subjects,
-                n_dim,
-                n_dim
-            )
+        self.delta = Delta(
+            cfg,
+            n_dim,
+            n_subjects
         )
-        
-        if self.cfg.model.bias:
-            self.individual_b = nn.Parameter(
-                torch.zeros(
-                    n_subjects,
-                    n_dim
-                )
-            )
         
     def forward(self, X: torch.Tensor, subject_ids: torch.Tensor, context: torch.Tensor) -> Dict[str, torch.Tensor]:
         """Compute forward pass.
@@ -101,40 +76,4 @@ class Linear(nn.Module):
             Output data of shape `(n_batch, n_features)`.
         """
         
-        # prepare outputs
-        outputs = {}
-
-        # shared transformation
-        if self.cfg.model.shared:
-            s = torch.einsum(
-                'b...d,kd->b...k',
-                X,
-                self.shared
-            )
-            
-            if self.cfg.model.bias:
-                s = s + self.shared_b
-
-        # participant-specific transformation
-        A = self.individual[subject_ids]
-
-        h = torch.einsum(
-            'b...d,bkd->b...k',
-            X,
-            A
-        )
-        
-        if self.cfg.model.bias:
-            h = h + self.individual_b[subject_ids]
-        
-        # Useful to retain these separately
-        if self.cfg.model.shared:
-            outputs['shared'] = X + s
-        outputs['individual'] = h
-        
-        if self.cfg.model.shared:
-            outputs['final'] = X + s + h
-        else:
-            outputs['final'] = X + h
-
-        return outputs
+        return self.delta(X, subject_ids, context)

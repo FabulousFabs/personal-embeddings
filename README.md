@@ -204,8 +204,18 @@ To generate the corresponding figures, run ``fig5.ipynb``, ``fig6.ipynb``, ``sup
 
 ## ✍️ Citation
 If you use the code or datasets provided here, please cite our paper:
-```text
+```
 Schneider, F., & Blank, H. (2026). Personalising language embeddings reveals structured individual differences in how humans represent meaning.
+```
+
+```bibtex
+@article{Schneider2026,
+    title={Personalising language embeddings reveals structured individual differences in how humans represent meaning},
+    journal={},
+    pages={},
+    year={2026},
+    publisher={}
+}
 ```
 
 ## 👩‍⚖️ License

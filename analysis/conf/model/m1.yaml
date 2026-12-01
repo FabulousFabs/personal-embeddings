@@ -11,5 +11,5 @@ defaults:
 # strictly linear deforamtions. Be careful, therefore, with bias layers 
 # in this model. When in doubt, leave them out.
 name: linear
-shared: true
 bias: false
+activation: identity

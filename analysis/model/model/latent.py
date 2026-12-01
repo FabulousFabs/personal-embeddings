@@ -75,7 +75,7 @@ class LatentDiagonal(nn.Module):
         
         # setup shared projection
         self.dropout = nn.Dropout(cfg.linear.dropout)
-        self.base = nn.Linear(n_dim, self.n_hidden)
+        self.base = nn.Linear(n_dim, self.n_hidden, bias = cfg.linear.bias)
         self.activation = make_activation(cfg.linear.activation)()
         
         # setup diagonals
@@ -183,7 +183,7 @@ class LatentLoRA(nn.Module):
 
         # setup shared layer
         self.dropout = nn.Dropout(cfg.linear.dropout)
-        self.linear = nn.Linear(self.n_dim, self.n_hidden)
+        self.linear = nn.Linear(self.n_dim, self.n_hidden, bias = cfg.linear.bias)
         self.activation = make_activation(cfg.linear.activation)()
         
         # setup LoRA parameters
@@ -352,7 +352,7 @@ class LatentMoLoRA(nn.Module):
         self.topk = self.cfg.gate.topk
         
         # setup base
-        self.base = nn.Linear(self.n_dim, self.n_hidden)
+        self.base = nn.Linear(self.n_dim, self.n_hidden, bias = cfg.linear.bias)
         self.dropout = nn.Dropout(cfg.linear.dropout)
         self.activation = make_activation(cfg.linear.activation)()
         
@@ -366,7 +366,7 @@ class LatentMoLoRA(nn.Module):
         nn.init.zeros_(self.B)
         
         # setup shared mixtures
-        self.gate = nn.Linear(self.n_dim, self.n_experts)
+        self.gate = nn.Linear(self.n_dim, self.n_experts, bias = cfg.gate.bias)
         
         # setup LoRA mixtures
         if self.cfg.lora.per_subject:
