@@ -254,7 +254,7 @@ def arrangement_space(task: DictConfig, data: Dataset, cfg: DictConfig, logger: 
                             ER[name][s_i,word_nos] += spearmanr(DB, DX)
                             
                             # compute counts
-                            N[name][s_i,word_nos] += torch.ones((20,), dtype = torch.float, device = cfg.device)
+                            N[name][s_i,word_nos] += torch.ones((nd,), dtype = torch.float, device = cfg.device)
                             
                             # save embeddings for later
                             RX[name][word_nos] = X_ij
