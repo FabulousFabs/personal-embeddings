@@ -259,7 +259,7 @@ def arrangement_space(task: DictConfig, data: Dataset, cfg: DictConfig, logger: 
                             N[name][s_i,word_nos] += torch.ones((nd,), dtype = torch.float, device = cfg.device)
                             
                 # save embeddings for later
-                for split_i in [task.data.train, task.data.valid, task.data.test]:
+                for split_i in [split.train, split.valid, split.test]:
                     unq_words = torch.unique(split_i.word_nos)
                     for unq_word in unq_words:
                         RX[name][word_nos] = split_i.embeddings[name][
