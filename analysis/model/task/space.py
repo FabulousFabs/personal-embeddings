@@ -223,6 +223,8 @@ def arrangement_space(task: DictConfig, data: Dataset, cfg: DictConfig, logger: 
                             if task.data.novel:
                                 # create and apply mask
                                 novel = torch.isin(word_nos, seen) == False
+                                if novel.sum() < 3: continue
+                                
                                 word_nos = word_nos[novel]
                                 X_ij = X_ij[novel]
                                 C_ij = C_ij[novel]
