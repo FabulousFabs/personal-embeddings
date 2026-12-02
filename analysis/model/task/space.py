@@ -258,14 +258,21 @@ def arrangement_space(task: DictConfig, data: Dataset, cfg: DictConfig, logger: 
                             # compute counts
                             N[name][s_i,word_nos] += torch.ones((nd,), dtype = torch.float, device = cfg.device)
                             
-                            # save embeddings for later
-                            RX[name][word_nos] = X_ij
+                # save embeddings for later
+                for split_i in [task.data.train, task.data.valid, task.data.test]:
+                    unq_words = torch.unique(split_i.word_nos)
+                    for unq_word in unq_words:
+                        RX[name][word_nos] = split_i.embeddings[name][
+                            torch.where(
+                                split_i.word_nos == unq_word
+                            )[0][0].item()
+                        ]
                 
+                # tally
                 pbar.update(1)
     
+    # close tally
     pbar.close()
-    
-    print(N['glove'][0,:])
     
     # compute aggregate statistics
     ER = {name: ER[name] / torch.clamp(N[name], min = 1) for name in data.embeddings}
@@ -326,7 +333,12 @@ def arrangement_space(task: DictConfig, data: Dataset, cfg: DictConfig, logger: 
             y = (R2[name] - ER[name])
         else:
             y = (R2[name] - R1[name])
-                
+        
+        # check eligibility
+        eligible = N[name].sum(0) > 0
+        X = X[:,eligible,:]
+        y = y[:,eligible]
+        
         # prepare pipeline
         pipeline = make_pipeline(
             Scaler().to_torch(),
