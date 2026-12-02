@@ -183,10 +183,13 @@ maspace:
   skip: true
   compare:
     baseline: m1
+    baseline_embedding: false
     contender: m2
   data:
     train: false
+    valid: false
     test: true
+    novel: true
   demographics:
     interests:
       sources: [

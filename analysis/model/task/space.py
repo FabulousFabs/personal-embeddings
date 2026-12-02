@@ -171,8 +171,17 @@ def arrangement_space(task: DictConfig, data: Dataset, cfg: DictConfig, logger: 
                     
                     if task.data.train:
                         splits += [split.train]
+                    if task.data.valid:
+                        splits += [split.valid]
                     if task.data.test:
                         splits += [split.test]
+                    
+                    seen = torch.unique(split.train.word_nos)
+                    if cfg.model.training.patience.enable:
+                        seen = torch.cat([
+                            seen, 
+                            torch.unique(split.valid.word_nos)
+                        ])
                     
                     for split_i in splits:
                         # mask subject data
@@ -210,6 +219,16 @@ def arrangement_space(task: DictConfig, data: Dataset, cfg: DictConfig, logger: 
                             B_ij = positions[word_order,:]
                             S_ij = torch.full((X_ij.shape[0],), subject_i, dtype = torch.long, device = cfg.device)
 
+                            # check status
+                            if task.data.novel:
+                                # create and apply mask
+                                novel = torch.isin(word_nos, seen) == False
+                                word_nos = word_nos[novel]
+                                X_ij = X_ij[novel]
+                                C_ij = C_ij[novel]
+                                B_ij = B_ij[novel]
+                                S_ij = S_ij[novel]
+                            
                             with torch.no_grad():
                                 Z1_ij = delta_m1(X_ij, S_ij, C_ij)['final'].detach()
                                 Z2_ij = delta_m2(X_ij, S_ij, C_ij)['final'].detach()
@@ -243,6 +262,8 @@ def arrangement_space(task: DictConfig, data: Dataset, cfg: DictConfig, logger: 
                 pbar.update(1)
     
     pbar.close()
+    
+    print(N['glove'][0,:])
     
     # compute aggregate statistics
     ER = {name: ER[name] / torch.clamp(N[name], min = 1) for name in data.embeddings}
@@ -299,7 +320,10 @@ def arrangement_space(task: DictConfig, data: Dataset, cfg: DictConfig, logger: 
         
         # make data
         X = S[None,:,:].expand(R1[name].shape[0], -1, -1)
-        y = (R2[name] - R1[name])
+        if task.compare.baseline_embedding: 
+            y = (R2[name] - ER[name])
+        else:
+            y = (R2[name] - R1[name])
                 
         # prepare pipeline
         pipeline = make_pipeline(
