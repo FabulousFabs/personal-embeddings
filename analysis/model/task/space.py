@@ -262,7 +262,7 @@ def arrangement_space(task: DictConfig, data: Dataset, cfg: DictConfig, logger: 
                 for split_i in [split.train, split.valid, split.test]:
                     unq_words = torch.unique(split_i.word_nos)
                     for unq_word in unq_words:
-                        RX[name][word_nos] = split_i.embeddings[name][
+                        RX[name][unq_word] = split_i.embeddings[name][
                             torch.where(
                                 split_i.word_nos == unq_word
                             )[0][0].item()
