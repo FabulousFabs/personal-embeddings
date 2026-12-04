@@ -7,3 +7,31 @@ defaults:
 name: nonlinear
 bias: true
 activation: tanh
+hidden: 25
+
+# latent setup
+latent:
+  enable: true
+  layers:
+    layer1:
+      type: "lora"
+      linear:
+        dropout: 0.2
+        bias: ${model.bias}
+        activation: ${model.activation}
+      lora:
+        per_subject: ${model.per_subject}
+        dropout: 0.2
+        alpha: 16.0
+        rank: ${model.rank}
+    layer2:
+      type: "lora"
+      linear:
+        dropout: 0.2
+        bias: ${model.bias}
+        activation: identity
+      lora:
+        per_subject: ${model.per_subject}
+        dropout: 0.2
+        alpha: 16.0
+        rank: ${model.rank}
