@@ -513,7 +513,15 @@ def arrangement_space(task: DictConfig, data: Dataset, cfg: DictConfig, logger: 
         X_unq = torch.unique(X_G)
         X_n = X_unq.shape[0]
         
-        y = (R2[name] - R1[name]).mT
+        if task.compare.baseline_embedding: 
+            y = (R2[name] - ER[name]).mT
+        else:
+            y = (R2[name] - R1[name]).mT
+        
+        # check eligibility
+        eligible = N[name].sum(0) > 0
+        X = X[eligible,:]
+        y = y[eligible,:]
         
         if task.norms.norm_y:
             y = (y / y.abs().sum(0, keepdim = True))
