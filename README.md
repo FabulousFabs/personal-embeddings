@@ -141,12 +141,14 @@ To generate the corresponding figures, run ``fig2.ipynb``, ``suppfig3.ipynb``, a
 python main.py data=exp2 run=0 device=cuda:0 \
     data.embeddings.models=[glove],[t5-large],[t5-large-context],[e5-large] \
     task.matrain.skip=true \
+    task.macross.skip=true \
     task.mareliability.skip=false \
     --multirun
 
-python main.py data=exp2 run=5 device=cuda:0 \
+python main.py data=exp2 run=20 device=cuda:0 \
     data.embeddings.models=[glove],[t5-large],[t5-large-context],[e5-large] \
     task.matrain.skip=true \
+    task.macross.skip=true \
     task.masubemb.skip=false \
     task.masubemb.jobs=1 \
     --multirun
@@ -158,9 +160,10 @@ To generate the corresponding figures, run ``fig3.ipynb``, and ``suppfig5.ipynb`
 <summary><strong>Fig. 4</strong></summary>
 
 ```bash
-python main.py data=exp2 run=5 device=cuda:0 \
+python main.py data=exp2 run=20 device=cuda:0 \
     data.embeddings.models=[glove] \
     task.matrain.skip=true \
+    task.macross.skip=true \
     task.masubsub.skip=false \
     task.masubsub.jobs=1 \
     --multirun
@@ -171,30 +174,37 @@ To generate the corresponding figures, run ``fig4.ipynb``.
 <details>
 <summary><strong>Fig. 5-6, SFig. 6-7</strong></summary>
 
-**❗️Warning:**  When distributing these analyses across devices, please run training and comparison of both model families (``m1`` and ``m2``, corresponding to linear and non-linear, respectively) on the same device. This is because, to make models identifiable, we apply SVD here. However, SVD solutions are trivial in sign, depending on exact implementation on the device. Therefore, different devices may produce different SVD solutions such that resulting personalised embeddings may not be lived in comparable spaces.
+**❗️Warning:**  When distributing these analyses across devices, please run training and comparison of both model families (``m1`` and ``m2``, corresponding to linear and non-linear, respectively) on the same device. This is because, to make models identifiable, we apply SVD here. However, SVD solutions are trivial in sign, depending on exact implementation on the device. Therefore, different devices may produce different SVD solutions such that resulting personalised embeddings may not live in comparable spaces.
 
 ```bash
-python main.py data=exp2 run=1 device=cuda:0 \
+python main.py data=exp2 run=10 device=cuda:0 \
     data.embeddings.models=[glove],[t5-large],[t5-large-context],[e5-large] \
     task.matrain.splits=3 \
+    task.macross.skip=true \
     model.training.batch_size=4096 \
     --multirun
 
-python main.py data=exp2 run=6 device=cuda:0 \
+python main.py data=exp2 run=11 device=cuda:0 \
     data.embeddings.models=[glove],[t5-large],[t5-large-context],[e5-large] \
     data.preprocess.embeddings.svd=true \
+    data.preprocess.embeddings.rank=50 \
     task.matrain.splits=3 \
+    task.macross.skip=true \
     model=m1,m2 \
     model.training.batch_size=4096 \
+    model.training.epochs=50 \
     --multirun
 
-python main.py data=exp2 run=6 device=cuda:0 \
+python main.py data=exp2 run=11 device=cuda:0 \
     data.embeddings.models=[glove],[t5-large],[t5-large-context],[e5-large] \
     data.preprocess.embeddings.svd=true \
+    data.preprocess.embeddings.rank=50 \
     task.matrain.splits=3 \
     task.matrain.skip=true \
+    task.macross.skip=true \
     task.maspace.skip=false \
     task.maspace.compare.baseline=m1 \
+    task.maspace.compare.baseline_embedding=true \
     task.maspace.compare.contender=m2 \
     task.maspace.jobs=1 \
     --multirun
