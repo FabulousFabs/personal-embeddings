@@ -10,12 +10,12 @@ Read the full paper [here](#blank).
 
 | Dataset | Design | Analysis directory |
 |---|---|---|
-| Experiment 1 | 30 participants, two sessions. Within- and between-session reliability, adaptation and generalisation. | `analysis/data/ds-exp1/` |
-| Experiment 2 | 303 participants, one session and a domain-interest questionnaire. Replication, demographic analyses and comparison of linear and non-linear adapters. | `analysis/data/ds-exp2/` |
+| Exp. 1 | 30 participants, two sessions. Within- and between-session reliability, adaptation and generalisation. | `analysis/data/ds-exp1/` |
+| Exp. 2 | 303 participants, one session and a domain-interest questionnaire. Replication, demographic analyses and comparison of linear and non-linear adapters. | `analysis/data/ds-exp2/` |
 
 Both experiments used 70 words presented on boards of 20. The [experiment code](experiments/) contains the browser tasks. The [analysis code](analysis/) reads the prepared datasets and writes derivatives under each experiment directory.
 
-**Data release**: [DOI](#blank)
+**Data release**: [upon publication/reasonable request](#blank)
 
 Place the prepared experiment directories under `analysis/data/` and the shared resources under `analysis/data/resources/`. When extracting the derivatives, preserve their directory structure. To regenerate the figures from existing fits, download the saved task outputs. 
 
@@ -229,4 +229,4 @@ Schneider, F., & Blank, H. (2026). Personalising language embeddings reveals str
 ```
 
 ## 👩‍⚖️ License
-This project is licensed under [CC-BY-NC 4.0](LICENSE).
+This project is licensed under [CC-BY-NC 4.0](LICENSE.md).
