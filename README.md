@@ -4,7 +4,7 @@
 ### 📖 Abstract
 *People differ in the meanings they associate with words, but how these differences are organised across concepts remains unclear. Here we tested whether individual semantic judgements reveal stable, generalisable structure and whether personalising language embeddings can capture it. We measured semantic geometries using multiple-arrangement judgements across multiple sessions. Participants’ judgements were more similar within and across sessions than to those of other people or embeddings. Adapting embeddings to individuals using ten minutes of behavioural data improved prediction of held-out judgements by approximately 45\%, with benefits extending to word pairs and words absent from training. Demographic and experiential characteristics predicted both embedding-human divergence and individual departures from shared semantic structure. Individual departures varied systematically across semantic domains and word properties. These findings show that individual semantic differences contain stable, learnable structure that extends across concepts and is associated with demographic, experiential and word characteristics.*
 
-Read the full paper [here](#blank).
+Read the full paper [here](https://doi.org/10.48550/arXiv.2612.18258).
 
 ## 🗂️ Data and experiments
 
@@ -215,16 +215,18 @@ To generate the corresponding figures, run ``fig5.ipynb``, ``fig6.ipynb``, ``sup
 ## ✍️ Citation
 If you use the code or datasets provided here, please cite our paper:
 ```
-Schneider, F., & Blank, H. (2026). Personalising language embeddings reveals structured individual differences in how humans represent meaning.
+Schneider, F., & Blank, H. (2026). Personalising language embeddings reveals structured individual differences in how humans represent meaning. arXiv. https://doi.org/10.48550/arXiv.2612.18258
 ```
 
 ```bibtex
-@article{Schneider2026,
-    title={Personalising language embeddings reveals structured individual differences in how humans represent meaning},
-    journal={},
-    pages={},
-    year={2026},
-    publisher={}
+@misc{Schneider2026,
+      title={Personalising language embeddings reveals structured individual differences in how humans represent meaning}, 
+      author={Fabian Schneider and Helen Blank},
+      year={2026},
+      eprint={2612.18258},
+      archivePrefix={arXiv},
+      primaryClass={cs.CL},
+      url={https://arxiv.org/abs/2612.18258}, 
 }
 ```
 
